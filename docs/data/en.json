@@ -1,0 +1,791 @@
+{
+  "systemContext": {
+    "name": "TyrContext (Kernel)",
+    "description": "Global utilities injected into every command. Accessible by destructuring the context.",
+    "methods": [
+      {
+        "name": "run",
+        "description": "Programmatically runs another system command (command composition). Useful for a command to invoke others.",
+        "example": "// Calls the 'test' command passing extra arguments\nconst secret = \"123\";\nargs.push(secret);\nawait run('test', args);"
+      },
+      {
+        "name": "task",
+        "description": "Helper that wraps a critical operation. If it fails, the framework captures the error, adds context, and displays it cleanly in the console. Removes the need for manual try/catch.",
+        "example": "// Example: async task that returns a value\nconst buildId = await task('Building project', async () => {\n    return await shell.exec('npm run build');\n});\n\n// If it fails, the log will say: \"Task failed: Building project\""
+      },
+      {
+        "name": "fail",
+        "description": "Stops command execution immediately by throwing a controlled error. Allows adding a \"suggestion\" to help the user resolve the issue.",
+        "example": "// Use it for logic validations\nif (!fs.existsSync('./package.json')) {\n    fail(\n        'npm package file not found',\n        'Run \"npm init -y\" to generate one.'\n    );\n}"
+      },
+      {
+        "name": "logger",
+        "description": "Standardised logging system with colours and formats.",
+        "example": "logger.info('Starting...');\nlogger.success('Created');\nlogger.warn('Warning');"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "AIContextManager",
+      "description": "Owns everything an AI coding assistant needs to safely operate on a project:\nfinding/generating guideline files (CLAUDE.md/AGENTS.md), and — the bulk of this class — running\na tool-using agent loop that starts from a minimal seed (project tree + guidelines) and lets the\nmodel pull in whatever else it needs (a file, a directory listing, a dependency's real source)\nvia AGENT_TOOLS. It also owns the Search/Replace patch engine used to apply the model's edits\n(instead of full-file rewrites), a Loop Detector that aborts runaway tool-call loops, and a\npost-write validation step that feeds compiler/linter errors back to the model and escalates the\nrouting priority (see AIVendorManager.bumpPriority) when a fix attempt breaks the build.\n\nCommands built on top of this manager (ai:code, ai:describe) should stay thin: resolve paths,\nbuild the seed messages via PromptTemplateManager + buildExplorationTree()/getContext(), call\nrunCodeAgent()/runDescribeAgent(), and log the result.",
+      "methods": [
+        {
+          "name": "findContextFiles",
+          "description": "Busca los archivos de directrices conocidos (README.md, CLAUDE.md, AGENTS.md,\nCONTEXT.md, .cursorrules, copilot-instructions.md) no solo dentro de `dir`, sino tanto hacia\nfuera (directorios ancestros, hasta CONTEXT_SEARCH_UPWARD_LEVELS niveles — un AGENTS.md en la\nraíz de un monorepo sigue aplicando a un paquete dentro de él) como hacia dentro (subcarpetas,\nhasta CONTEXT_SEARCH_DOWNWARD_LEVELS niveles — un paquete anidado puede documentarse a sí\nmismo). La \"relevancia\" se determina de forma determinista, sin llamar a la IA (esto se\nejecuta antes de cada comando, así que tiene que ser barato):\n  - Hacia fuera: se detiene en cuanto se cruza la raíz del repo (una carpeta .git), además del\n    tope de niveles — más allá de eso nunca es relevante.\n  - Hacia dentro: NO se desciende más allá del primer directorio que tenga su propio\n    package.json/composer.json (un límite de paquete independiente) salvo para recoger el\n    archivo de contexto que esté justo en ese límite; lo que hay más adentro pertenece a ese\n    otro paquete, no a `dir`.\n  - Si aun así se encuentran más de MAX_CONTEXT_FILES candidatos, ganan los más cercanos a `dir`.",
+          "example": null
+        },
+        {
+          "name": "walkDownForContextFiles",
+          "description": "Recursive helper for the inward half of findContextFiles(). `crossedPackageBoundary` starts  false and flips to true once we step into a directory with its own manifest — from that  point on we keep recursing (so deeper package boundaries are still detected and stopped at  in turn) but stop *recording* candidates, since anything past that boundary belongs to a  separately versioned sub-package rather than `dir`.",
+          "example": null
+        },
+        {
+          "name": "buildPackageJsonSummary",
+          "description": "Parsea package.json de forma segura (try/catch) y vuelve a serializar\núnicamente los campos relevantes para el contexto arquitectónico. A diferencia de un\n`.slice()` a ciegas, nunca entrega al vendor de IA un JSON truncado y sintácticamente roto.",
+          "example": null
+        },
+        {
+          "name": "scanDirectoryTree",
+          "description": "Escaneo recursivo de directorios agnóstico al SO usando la API nativa de\nNode.js (sin subprocesos de shell), acotado en profundidad — pensado para el snapshot que\nalimenta la generación de directrices. Para el árbol usado como semilla del agente (sin tope\nde profundidad), ver buildExplorationTree().",
+          "example": null
+        },
+        {
+          "name": "buildProjectSnapshot",
+          "description": "Ensambla el material que necesita el vendor de IA para escribir directrices:\nun resumen seguro de package.json, el README y un árbol de directorios nativo. Sin\nsubprocesos de shell.",
+          "example": null
+        },
+        {
+          "name": "generateContextFile",
+          "description": "Escanea el proyecto y le pide al vendor de IA configurado que sintetice un\narchivo de directrices, luego lo escribe como CLAUDE.md en la raíz del proyecto.",
+          "example": null
+        },
+        {
+          "name": "readGuidelines",
+          "description": "Encuentra los archivos de directrices existentes (generando uno vía IA si no\nhay ninguno), los lee y valida, y los devuelve como bloques discretos etiquetados.",
+          "example": null
+        },
+        {
+          "name": "getGuidelinesText",
+          "description": "Envoltorio de conveniencia sobre readGuidelines() que devuelve el texto plano\ncombinado de las directrices, sin envolver en roles/mensajes.",
+          "example": null
+        },
+        {
+          "name": "getContext",
+          "description": "Punto de entrada para uso puntual: encuentra/genera archivos de directrices y\nlos empaqueta como un único mensaje 'system' listo para prepender a un prompt. Es también la\npieza clave de la guía de exploración dinámica del agente: junto con buildExplorationTree(),\nes lo ÚNICO con lo que se siembra el contexto inicial de runCodeAgent()/runDescribeAgent() —\nel resto lo pide el propio modelo con AGENT_TOOLS.",
+          "example": "const contextMessages = await context.getContext(process.cwd());\nconst result = await ai.complete([...contextMessages, { role: 'user', content: 'Fix this bug...' }]);"
+        },
+        {
+          "name": "buildExplorationTree",
+          "description": "Full-depth directory tree (only capped by entries-per-folder, not depth),\nused to seed the agent loop. Unlike scanDirectoryTree() (capped depth, used for guideline\ngeneration), the agent can always ask for more with list_directory, so this favours breadth\nover an artificial depth limit.",
+          "example": "const tree = await aiContext.buildExplorationTree(targetDir);"
+        },
+        {
+          "name": "findReadme",
+          "description": "Finds the project's README (any common extension) and returns its name and\ncontent, or null if there isn't one / it's empty.",
+          "example": "const readme = await aiContext.findReadme(projectDir);"
+        },
+        {
+          "name": "resolveDependencyDir",
+          "description": "Mirrors Node.js module resolution: walks up from startDir looking for node_modules/<pkg>,  not limited to the explorable area, since hoisted monorepos can place it above the repo  root. Read-only and strictly scoped to \"node_modules/<that exact package>\", so this is not  a sandbox escape even though it can walk above the repo.",
+          "example": null
+        },
+        {
+          "name": "toolGitDiff",
+          "description": "Read-only: status()/diff() never stage or commit anything (see GitManager).",
+          "example": null
+        },
+        {
+          "name": "runAgentLoop",
+          "description": "Runs the conversation with the model, letting it call AGENT_TOOLS for extra context before delivering a final answer. Mutates `messages` in place (pushes assistant/tool turns onto it) so a caller doing self-healing retries can keep extending the same conversation. Stops when the model answers without requesting a tool, when maxIterations is reached (a final answer is then forced), or when the Loop Detector aborts a runaway sequence of identical tool calls.",
+          "example": null
+        },
+        {
+          "name": "applySearchReplace",
+          "description": "Applies one SEARCH/REPLACE edit to `original`. Tries an exact substring match first; if that fails, falls back to a line-by-line match that ignores leading/trailing whitespace per line, so the model doesn't have to reproduce indentation byte-for-byte. Returns applied: false if neither matches, so the caller can reject the edit instead of corrupting the file.",
+          "example": null
+        },
+        {
+          "name": "applyPatches",
+          "description": "Applies every parsed patch block within `targetDir`. Enforces two safety rules regardless of what the model asked for: writes may never resolve outside targetDir, and an existing file is never overwritten unless its full content was actually seen this session (seenFiles) — a brand-new file (empty SEARCH, no existing file at that path) is exempt from the second rule.",
+          "example": null
+        },
+        {
+          "name": "runValidation",
+          "description": "Best-effort, non-destructive validation: prefers `tsc --noEmit` when a tsconfig.json is present, otherwise runs the project's `typecheck` or `lint` npm script if one exists. Returns { ran: false } when no validator could be detected, which callers should treat as \"assume ok\" rather than as a failure.",
+          "example": null
+        },
+        {
+          "name": "runCodeAgent",
+          "description": "Runs the full ai:code pipeline: the tool-use agent loop (seeded only with\n`messages`, typically tree + AGENTS.md + the task, built by the caller via\nPromptTemplateManager + buildExplorationTree()/getContext()), parses the model's\nSearch/Replace blocks, applies them under the blind-overwrite guard, and — if any file\nchanged — runs post-write validation. On a validation failure, the error is fed back into\nthe same conversation as a message and the routing priority is bumped one level (see\nAIVendorManager.bumpPriority), up to a small retry budget.",
+          "example": "const messages = await prompts.build('ai-code', { task: prompt, tree }, targetDir);\nconst result = await aiContext.runCodeAgent(targetDir, messages, tokens, { priority: 'mid' });"
+        },
+        {
+          "name": "runDescribeAgent",
+          "description": "Runs the tool-use agent loop for ai:describe: no file writing, just exploration\n(list_directory / read_file / read_manifest / etc.) and a final Markdown answer, which the\ncaller is responsible for writing to disk (the output filename is a command-layer policy,\nnot something this manager should decide).",
+          "example": "const messages = await prompts.build('ai-describe-project', { tree, readme }, projectDir);\nconst result = await aiContext.runDescribeAgent(projectDir, messages, tokens);\nawait fs.write(path.join(projectDir, 'AGENTS.md'), result.content.trim() + '\\n');"
+        }
+      ]
+    },
+    {
+      "name": "AIVendorManager",
+      "description": "Unified client for AI chat-completion APIs (Anthropic, OpenAI, Gemini).\nResolves the API key and technical defaults (model, temperature, max tokens) from\nenvironment variables / Tyr configuration, retries transient failures with exponential\nbackoff, and supports both blocking and streaming responses.\n\nTool use (function calling) is supported in `complete()` for all three vendors, behind a\nvendor-agnostic representation (`AITool` / `AIContentBlock`). Each vendor's wire format is\ndifferent — this class does the translation both ways (request and response) so callers never\nneed to know which vendor is active. `stream()` does not support tools yet (see the guard at\nthe top of that method).\n\nEnvironment variables:\n  AI_VENDOR          – 'anthropic' | 'openai' | 'gemini' (default: 'anthropic')\n  ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY – API key for the selected vendor\n  AI_MODEL           – overrides the vendor's default model\n  AI_TEMPERATURE     – overrides the default temperature (0.3)\n  AI_MAX_TOKENS      – overrides the default max output tokens (4096)\n  AI_MAX_RETRIES     – overrides the default retry count (3)",
+      "methods": [
+        {
+          "name": "logModelUsage",
+          "description": "Logged right before every outgoing request (complete() and stream()) — the one choke point  all commands funnel through — so which model handled which call is always visible, without  every caller having to remember to log it themselves.",
+          "example": null
+        },
+        {
+          "name": "resolvePriority",
+          "description": "Translates a TaskPriority into concrete AICompletionOptions (model + thinking\neffort) for the currently configured vendor (or the vendor passed in `overrides`), via the\nrouting matrix in PRIORITY_ROUTING. This is the single place that maps \"how important/hard\nis this task\" to \"which model do we pay for\" — Manager code should route through this\ninstead of hardcoding model names.",
+          "example": "const options = aiVendor.resolvePriority('mid-high', { tools: AGENT_TOOLS });\nconst result = await aiVendor.complete(messages, options);"
+        },
+        {
+          "name": "bumpPriority",
+          "description": "Escalates a priority one level up the ladder (low → ... →\nvery-high), capping at the top. Used for self-healing retries: each consecutive\nfailure (e.g. a broken compile after an applied patch) buys the model more capability.",
+          "example": "priority = aiVendor.bumpPriority(priority); // one more level of thinking/model tier"
+        },
+        {
+          "name": "setPriorityCeiling",
+          "description": "Sets (or clears, with `null`) an upper bound no resolved priority may ever\nexceed for this instance — including self-healing escalations via bumpPriority(). Meant for\na developer-controlled cap (e.g. a chat UI's effort selector) so the model can never reach\nan expensive tier the developer didn't authorize for the task at hand, no matter how many\nretries a validation/sandbox failure triggers. An instance override always wins over the\nAI_MAX_PRIORITY env var (see getPriorityCeiling()).",
+          "example": "aiVendor.setPriorityCeiling('mid'); // never route to high/very-high, even on retry"
+        },
+        {
+          "name": "getPriorityCeiling",
+          "description": "Instance override (set via setPriorityCeiling) wins over the AI_MAX_PRIORITY env var, which  in turn is the default ceiling for non-interactive commands with no UI to set one live.",
+          "example": null
+        },
+        {
+          "name": "clampPriority",
+          "description": "Clamps `priority` down to the current ceiling (if any and if it's actually lower). No-op  when no ceiling is configured, so this is fully backward compatible by default.",
+          "example": null
+        },
+        {
+          "name": "completeWithPriority",
+          "description": "Convenience wrapper around complete() that resolves model + thinking effort\nfrom a TaskPriority first. Equivalent to `complete(messages, resolvePriority(priority, options))`.",
+          "example": "const result = await aiVendor.completeWithPriority(messages, 'high', { tools });"
+        },
+        {
+          "name": "buildOpenAIMessages",
+          "description": "OpenAI no tiene un bloque \"tool_result\" dentro de un mensaje de usuario: cada resultado de herramienta tiene que ir en su propio mensaje con role: 'tool'. Por eso, a diferencia de Anthropic, un único AIMessage de entrada puede expandirse a varios mensajes de salida.",
+          "example": null
+        },
+        {
+          "name": "findToolUseName",
+          "description": "Busca hacia atrás en TODO el historial (no solo en el turno actual) el nombre de la  función asociada a un tool_use_id, porque Gemini necesita el `name` en el functionResponse  y nosotros solo tenemos el id opaco que generamos al parsear la respuesta anterior.",
+          "example": null
+        },
+        {
+          "name": "buildGeminiContents",
+          "description": "NOTA: la API pública de Gemini espera los resultados de función en un content con role: 'function' (parts: [{ functionResponse: { name, response } }]). Esto puede variar entre versiones de la API — si Google cambia el contrato, este es el único sitio a tocar.",
+          "example": null
+        },
+        {
+          "name": "anthropicThinkingFields",
+          "description": "Anthropic's extended thinking requires temperature === 1 and max_tokens strictly greater  than budget_tokens; both are enforced here so callers never have to remember it.",
+          "example": null
+        },
+        {
+          "name": "isOpenAIReasoningModel",
+          "description": "True for OpenAI's reasoning-capable model families ('o' models: o1, o3... and the gpt-5  line), which share two API quirks handled below: they reject the legacy `max_tokens` body  field (Use `max_completion_tokens` instead — see buildRequest) and, when reasoning is on,  reject a custom `temperature`.",
+          "example": null
+        },
+        {
+          "name": "openaiReasoningFields",
+          "description": "OpenAI's `reasoning_effort` only exists on the 'o' reasoning model family and only accepts  a fixed vocabulary (no 'none') — mapped from our vendor-agnostic ThinkingEffort via  OPENAI_REASONING_EFFORTS/_ENV. Those models also reject a custom `temperature`, so it's  omitted whenever reasoning_effort is set.  `reasoning_effort` combined with function `tools` on /v1/chat/completions is itself  rejected with a 400 (\"...are not supported... Please use /v1/responses instead\") on at  least the gpt-5 nano tier — so it's omitted whenever tools are present, trading explicit  effort control for the request actually working; the model still reasons, just without an  explicit tier hint.",
+          "example": null
+        },
+        {
+          "name": "geminiThinkingFields",
+          "description": "Gemini 2.5+'s `thinkingConfig.thinkingBudget` is omitted entirely for 'none' rather than  sent as 0, because 0 is invalid on Pro models (which can't fully disable thinking) — only  Flash accepts it. Omitting the field is the safe \"off\" behavior across both.",
+          "example": null
+        },
+        {
+          "name": "complete",
+          "description": "Sends a chat-completion request and returns the full response once ready.\nRetries automatically on rate limiting (429) or server errors (5xx). When `options.tools`\nis provided, the model may respond with one or more `tool_use` blocks in `result.blocks`\ninstead of (or in addition to) text — the caller is responsible for executing those tools\nand feeding the results back as a follow-up message with 'tool_result' blocks.",
+          "example": "const result = await ai.complete([{ role: 'user', content: 'Explain this bug...' }]);\nconsole.log(result.content);"
+        },
+        {
+          "name": "stream",
+          "description": "Sends a chat-completion request and streams the response as it is generated.\nRetries are only applied before any data has been received; once streaming has started,\nfailures are surfaced immediately to avoid emitting duplicated content.\n\nTool use is NOT supported here: streaming tool calls arrive as incremental JSON fragments\n(Anthropic's `input_json_delta`, OpenAI's indexed `tool_calls` deltas, Gemini's partial\nfunction-call parts) and this method does not accumulate them. Passing `options.tools`\nthrows immediately rather than silently dropping tool calls the model might make mid-stream.",
+          "example": "const result = await ai.stream(messages, (chunk) => process.stdout.write(chunk));"
+        }
+      ]
+    },
+    {
+      "name": "ChatManager",
+      "description": "Runs a self-contained local web app — chat on one side, a file browser for a\ngiven directory on the other — and gives commands a hook-based API to drive it. The manager\nitself never talks to an AI vendor: the caller registers `onMessage()` to decide how a reply\nis produced (e.g. by calling AIVendorManager), and can subscribe to lifecycle events with\n`on()` for side effects (logging, persistence, analytics...) around sends, responses, errors\nand file selection.\n\nAttached images are written to a per-session temp directory (via os.tmpdir()) that is removed\nwhen the session is stopped or the process exits (SIGINT/SIGTERM/exit are all hooked).\n\nEach session also tracks a \"context of interest\" file set (addToContext() / removeFromContext()\n/ toggleContext() / getContext()) — files the file browser highlights and that ChatMessageContext\nexposes to the onMessage handler, so a caller can ground replies on specific files without the\nmodel having to re-discover them every turn. The manager only tracks *which* paths are of\ninterest and validates them (must exist, must be a file, must stay inside `dir`); reading their\ncontent and deciding what counts as \"mentioned\" is left to the onMessage handler, same division\nof responsibility as AI content generation itself.",
+      "methods": [
+        {
+          "name": "onMessage",
+          "description": "Registers the function responsible for producing the assistant's reply to a\nuser message. There is a single active handler per manager instance — call again to\nreplace it. If no handler is registered, incoming messages fail with a TyrError.",
+          "example": "chat.onMessage(async ({ message, history, dir }) => {\n  const result = await aiVendor.complete([\n    { role: 'system', content: `You are assisting inside ${dir}.` },\n    ...history.map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text })),\n  ]);\n  return result.content;\n});"
+        },
+        {
+          "name": "on",
+          "description": "Subscribes to a chat lifecycle event. Multiple listeners can be registered\nper event; each is awaited in turn, and a throwing listener is logged and skipped rather\nthan breaking the request.",
+          "example": "chat.on('message:send', ({ message }) => logger.info(`User sent: ${message.text}`));\nchat.on('message:response', ({ message }) => logger.info(`Assistant replied: ${message.text}`));"
+        },
+        {
+          "name": "off",
+          "description": "Removes a previously registered event listener.",
+          "example": "chat.off('file:select', myListener);"
+        },
+        {
+          "name": "getContext",
+          "description": "Returns the session's current \"context of interest\" — relative paths, sorted.",
+          "example": "const files = chat.getContext(sessionId);"
+        },
+        {
+          "name": "addToContext",
+          "description": "Adds one or more files to the session's context of interest. Each path is\nvalidated (must resolve inside the session's directory, must exist, must be a file) and\nsilently skipped if it fails — invalid input never throws, since callers (mention detection,\nan AI tool call) work off untrusted text. Fires 'context:change' once if anything was added.",
+          "example": "const added = await chat.addToContext(sessionId, ['src/index.ts']);"
+        },
+        {
+          "name": "removeFromContext",
+          "description": "Removes a single file from the session's context of interest, if present.\nFires 'context:change' when it actually removes something.",
+          "example": "await chat.removeFromContext(sessionId, 'src/index.ts');"
+        },
+        {
+          "name": "toggleContext",
+          "description": "Adds `relPath` to the context of interest if absent, removes it if present —\nthe file browser's double-click behaviour. Same validation as addToContext() on the add path.",
+          "example": "const { added } = await chat.toggleContext(sessionId, 'src/index.ts');"
+        },
+        {
+          "name": "open",
+          "description": "Starts the chat + file browser server for a directory. Returns immediately\nonce the server is listening; the returned session exposes the URL to open and a stop()\nto shut the server down and delete the temp attachments folder.",
+          "example": "const session = await chat.open('./my-project', { splitRatio: 0.35 });\nlogger.success(`Chat ready at ${session.url}`);"
+        },
+        {
+          "name": "stop",
+          "description": "Stops a running chat session: closes the HTTP server and deletes its temp\nattachments folder. Safe to call more than once.",
+          "example": "await session.stop();"
+        }
+      ]
+    },
+    {
+      "name": "DockerManager",
+      "description": "Low-level manager for interacting with the Docker Daemon.\nAllows starting individual containers, checking states, and managing Docker Compose stacks.",
+      "methods": [
+        {
+          "name": "isRunning",
+          "description": "Checks whether the Docker service is active and responding on the host system.",
+          "example": "const active = await docker.isRunning();\nif (!active) fail('Start Docker first.');"
+        },
+        {
+          "name": "run",
+          "description": "Deploys an individual container in detached mode. If it already exists, restarts it.",
+          "example": "await docker.run({ name: 'my-db', image: 'mongo:latest', port: '27017:27017' });"
+        },
+        {
+          "name": "containerExists",
+          "description": "Checks whether a specific container exists (running or stopped).",
+          "example": "if (await docker.containerExists('my-app')) { ... }"
+        },
+        {
+          "name": "composeUp",
+          "description": "Starts a full stack using a docker-compose file.",
+          "example": "await docker.composeUp('infrastructure/db-compose.yml');"
+        }
+      ]
+    },
+    {
+      "name": "FileSystemManager",
+      "description": "Abstraction layer over the file system (fs).\nIncludes safety utilities such as automatic backups when overwriting and idempotent writes.",
+      "methods": [
+        {
+          "name": "expandPath",
+          "description": "Expands `~` and `$HOME` in a path string to the actual home directory.\nUseful for reading paths from environment variables (dotenv does not expand shell variables).",
+          "example": "const dir = fs.expandPath(getEnvString('INTEGRATIONS_DIR'));\n// \"~/dev/datosBroker\" → \"/Users/mandreu/dev/datosBroker\""
+        },
+        {
+          "name": "exists",
+          "description": "Synchronously checks whether a file or directory exists at the given path.",
+          "example": "if (fs.exists('./config.json')) {\n  logger.info('Config found.');\n}"
+        },
+        {
+          "name": "stat",
+          "description": "Synchronously retrieves filesystem stats (size, timestamps, type, etc.) for the given path. Returns null if the path does not exist.",
+          "example": "const stats = fs.stat('./config.json');\nif (stats?.isFile()) {\n  logger.info(`Size: ${stats.size} bytes`);\n}"
+        },
+        {
+          "name": "read",
+          "description": "Reads the content of a file in UTF-8 format. Returns null if the file does not exist.",
+          "example": "const content = await fs.read('.env');"
+        },
+        {
+          "name": "readdir",
+          "description": "Reads the content of a directory. Returns null if the directory does not exist.",
+          "example": "const entries = await fs.readdir('./src');"
+        },
+        {
+          "name": "delete",
+          "description": "Deletes a file if it exists.",
+          "example": "await fs.delete('./temp/cache.log');"
+        },
+        {
+          "name": "write",
+          "description": "Writes content to a file. If the file already exists, creates a .bak backup before overwriting.",
+          "example": "await fs.write('src/config.js', 'export const port = 3000;');"
+        },
+        {
+          "name": "createDir",
+          "description": "Creates a directory recursively (like mkdir -p). Does nothing if it already exists.",
+          "example": "await fs.createDir('src/controllers/api/v1');"
+        },
+        {
+          "name": "ensureLine",
+          "description": "Ensures that a specific line exists in a file. Useful for adding environment variables or config entries without duplicating them.",
+          "example": "await fs.ensureLine('.env', 'PORT=8080');"
+        }
+      ]
+    },
+    {
+      "name": "GitManager",
+      "description": "Wrapper for common Git operations. Automates repository initialization, commits and cloning.",
+      "methods": [
+        {
+          "name": "init",
+          "description": "Initializes a Git repository in the current directory and renames the default branch to 'main'.",
+          "example": "await git.init();"
+        },
+        {
+          "name": "addAll",
+          "description": "Stages all files in the current directory (git add .).",
+          "example": "await git.addAll();"
+        },
+        {
+          "name": "commit",
+          "description": "Creates a commit with the provided message.",
+          "example": "await git.commit(\"feat: initial project structure\");"
+        },
+        {
+          "name": "clone",
+          "description": "Clones a remote repository into the current directory.",
+          "example": "await git.clone('https://github.com/user/repo.git');"
+        },
+        {
+          "name": "cloneTo",
+          "description": "Clones a remote repository into a specific target directory.",
+          "example": "await git.cloneTo('git"
+        },
+        {
+          "name": "checkRepoExists",
+          "description": "Checks if a remote Git repository is accessible via ls-remote.",
+          "example": "const exists = await git.checkRepoExists('git"
+        },
+        {
+          "name": "initWithRemote",
+          "description": "Removes an existing .git folder if present, then initialises a new Git repository\nin the given directory and configures a remote origin.",
+          "example": "await git.initWithRemote('/path/to/dir', 'git"
+        },
+        {
+          "name": "status",
+          "description": "Read-only `git status --porcelain` for an arbitrary directory. Unlike the rest\nof this class, this targets `dir` directly via execa instead of the shared ShellManager's\nmutate-then-run cwd (the same reasoning AIContextManager.runValidation() already has to work\naround by saving/restoring the shell's cwd itself) — a read-only, dir-scoped check has no\nbusiness touching shared state. Never throws: returns a friendly string for \"not a repo\" or\n\"git unavailable\" instead, since this is called speculatively by the AI agent's tool loop.",
+          "example": "const status = await git.status('/path/to/project');"
+        },
+        {
+          "name": "diff",
+          "description": "Read-only `git diff` (working tree, or `--staged`) for an arbitrary directory.\nSame execa-direct, never-throws convention as status() — see its doc for why.",
+          "example": "const diff = await git.diff('/path/to/project');"
+        }
+      ]
+    },
+    {
+      "name": "JiraManager",
+      "description": "Integration with the Jira REST API. Allows fetching and selecting issues\nassigned to the current user. Falls back to manual branch input if Jira is unavailable.\n\nRequired environment variables:\n  JIRA_URL   – e.g. https://yourcompany.atlassian.net\n  JIRA_TOKEN – base64 of \"email:api_token\" (Basic Auth)",
+      "methods": [
+        {
+          "name": "fetchMyIssues",
+          "description": "Returns `[]` (rather than throwing) whenever Jira isn't configured, so callers such as  `selectIssue()` can treat \"not configured\" and \"no issues assigned\" uniformly.",
+          "example": null
+        },
+        {
+          "name": "selectIssue",
+          "description": "Presents the user's open Jira issues as an interactive list and returns\nthe selected issue key (e.g. \"PROJ-123\"). If Jira is not configured or unreachable,\nfalls back to a free-text prompt for a branch name.\nReturns null if the user chooses to skip.",
+          "example": "const branch = await jira.selectIssue();\nif (branch) await workspace.tagWorkspace(dir, branch);"
+        }
+      ]
+    },
+    {
+      "name": "MemoryManager",
+      "description": "Global, cross-session memory of past ai:chat/ai:code/ai:describe conversations,\nstored as compacted Markdown files under ~/.tyr/.tyr-mem/<project-slug>/. Complements the\nper-project AGENTS.md/CLAUDE.md guidelines (see AIContextManager.getContext()) with \"what we\nactually did here before\" — grounded on real conversation history rather than hand-written docs.\n\nBoth writing (recordConversation) and reading (findRelevant) are entirely deterministic — no AI\ncall anywhere in this class. Compaction is built from data the caller already has (message text,\nfiles changed); retrieval is plain keyword-overlap scoring, scoped to the same project only, and\nreturns nothing below a relevance threshold. This is a deliberate cost control: memory should\nonly spend context-window tokens when it's actually likely to help, never as a blind dump.",
+      "methods": [
+        {
+          "name": "memoryRoot",
+          "description": "Resolved once at construction (same convention as TokenManager's usageFile) — homedir() is  read live at that point, so tests can point HOME elsewhere before constructing an instance.",
+          "example": null
+        },
+        {
+          "name": "recordConversation",
+          "description": "Compacts and writes a conversation to disk under this project's memory folder.\nCompaction is entirely deterministic (turn count, files touched, truncated first/last\nmessage, capped timeline) — never an extra AI call.",
+          "example": "await memory.recordConversation(targetDir, { command: 'ai:code', history, filesChanged });"
+        },
+        {
+          "name": "findRelevant",
+          "description": "Scores every memory file for this project by deterministic keyword overlap\nagainst `taskText`, returning only matches at or above a minimum relevance threshold — never\nan unfiltered dump. No AI call. Scoped to this project only (no cross-project search in v1).",
+          "example": "const matches = await memory.findRelevant(targetDir, message.text);"
+        },
+        {
+          "name": "getContextMessage",
+          "description": "Convenience wrapper mirroring AIContextManager.getContext()'s shape: a single\n'system' message ready to splice into a prompt, or `null` when nothing relevant was found —\nso callers can skip it cheaply exactly like they already do for other optional context.",
+          "example": "const memoryMessage = await memory.getContextMessage(targetDir, message.text);\nif (memoryMessage) messages.push(memoryMessage);"
+        }
+      ]
+    },
+    {
+      "name": "MongoManager",
+      "description": "MongoDB connector that manages the connection lifecycle and exposes a generic CRUD interface.",
+      "methods": [
+        {
+          "name": "insertOne",
+          "description": "Inserts a document into the specified collection.",
+          "example": "const result = await mongo.insertOne('users', { name: 'Ana', age: 30 });"
+        },
+        {
+          "name": "insertMany",
+          "description": "Inserts multiple documents into the specified collection.",
+          "example": "const result = await mongo.insertMany('users', [{ name: 'Ana' }, { name: 'Luis' }]);"
+        },
+        {
+          "name": "findOne",
+          "description": "Finds the first document matching the filter.",
+          "example": "const user = await mongo.findOne('users', { name: 'Ana' });"
+        },
+        {
+          "name": "find",
+          "description": "Finds all documents matching the filter.",
+          "example": "const users = await mongo.find('users', { age: { $gte: 18 } });"
+        },
+        {
+          "name": "updateOne",
+          "description": "Updates the first document matching the filter.",
+          "example": "const result = await mongo.updateOne('users', { name: 'Ana' }, { $set: { age: 31 } });"
+        },
+        {
+          "name": "updateMany",
+          "description": "Updates all documents matching the filter.",
+          "example": "const result = await mongo.updateMany('users', { active: false }, { $set: { active: true } });"
+        },
+        {
+          "name": "deleteOne",
+          "description": "Deletes the first document matching the filter.",
+          "example": "const result = await mongo.deleteOne('users', { name: 'Ana' });"
+        },
+        {
+          "name": "deleteMany",
+          "description": "Deletes all documents matching the filter.",
+          "example": "const result = await mongo.deleteMany('users', { active: false });"
+        }
+      ]
+    },
+    {
+      "name": "PackageManager",
+      "description": "OS-agnostic package manager. Automatically detects whether the system uses apt, brew or dnf and installs native software.",
+      "methods": [
+        {
+          "name": "detect",
+          "description": "Attempts to identify the package manager installed on the host system.",
+          "example": "const mgr = await pkg.detect();\nlogger.info(`Using: ${mgr}`);"
+        },
+        {
+          "name": "install",
+          "description": "Installs a system package using the detected package manager.",
+          "example": "await pkg.install('nginx');"
+        }
+      ]
+    },
+    {
+      "name": "PromptTemplateManager",
+      "description": "Manages the system's prompt templates. Exposes a base template for common tasks\n(analysing a bug, generating a command, explaining or refactoring code) and fills in the\nplaceholders with the user's code and the project context, so the AI always receives its role\ninstructions in a uniform way.",
+      "methods": [
+        {
+          "name": "listTemplates",
+          "description": "Lists the names of all registered prompt templates.",
+          "example": "const names = prompts.listTemplates();\n// ['analyze-bug', 'generate-command', 'explain-code', 'refactor-code']"
+        },
+        {
+          "name": "registerTemplate",
+          "description": "Registers a new prompt template, or overrides an existing one.",
+          "example": "prompts.registerTemplate('write-tests', {\n  system: 'You are a senior QA engineer...',\n  user: 'Code:\\n\\n{{code}}\\n',\n});"
+        },
+        {
+          "name": "fill",
+          "description": "Substitutes `{{key}}` placeholders in `template` with values from `vars`. Throws a  {@link TyrError} on a placeholder with no matching value, rather than leaving the literal  `{{key}}` text in the prompt sent to the model.",
+          "example": null
+        },
+        {
+          "name": "build",
+          "description": "Fills a named template with the given variables and prepends the project's\ncontext (see AIContextManager), producing the full list of messages ready to send to\nAIVendorManager.",
+          "example": "const messages = await prompts.build('analyze-bug', {\n  description: 'Login fails with a 500 error',\n  code: fileContent,\n}, process.cwd());\nconst result = await ai.complete(messages);"
+        },
+        {
+          "name": "buildStandalone",
+          "description": "Like build(), but does NOT prepend the project's guidelines file — use this\nwhen the template itself is what generates that file (e.g. 'ai-describe-project', the very\nfirst run on a project with no AGENTS.md yet), where calling getContext() would force a\nseparate, redundant guidelines generation first.",
+          "example": "const messages = prompts.buildStandalone('ai-describe-project', { tree, readme });\nconst result = await aiContext.runDescribeAgent(projectDir, messages, tokens);"
+        }
+      ]
+    },
+    {
+      "name": "SandboxManager",
+      "description": "Runs a project's own test/build command in an isolated temp copy, as an extra\nverification step on top of AIContextManager's compile/lint validation — \"does this actually\nwork\", not just \"does it typecheck\". Copies source files (skipping the same kind of noise\ndirectories the rest of the codebase already ignores) into a fresh temp directory, symlinks the\noriginal `node_modules` in rather than reinstalling (fast, and installing isn't this class's\njob), and executes with a hard timeout. Never touches the real project directory. Not a real OS\nsandbox (no container, no network/resource limits) — a deliberate scope choice, cheap to run\nfor a personal tool; revisit if this ever needs to run untrusted code.",
+      "methods": [
+        {
+          "name": "verify",
+          "description": "Copies `projectDir` into a temp directory and runs its `test` script (or\n`build` if there's no real `test` script), reporting pass/fail. Returns `{ran: false, ok:\ntrue}` — the same \"assume ok, nothing to check\" convention AIContextManager's\nrunValidation() uses — when the project has no package.json or no test/build script.",
+          "example": "const result = await sandbox.verify('/path/to/project');\nif (!result.ran || result.ok) { ... } // \"assume ok\" when nothing was checked"
+        },
+        {
+          "name": "detectScript",
+          "description": "Picks which npm script to run: a real `test` script if present (ignoring npm's own  `\"no test specified\"` placeholder — see NPM_DEFAULT_TEST_SCRIPT), else `build`, else `null`  (nothing to verify).",
+          "example": null
+        },
+        {
+          "name": "copySource",
+          "description": "Recursively copies `srcDir` into `destDir`, skipping `node_modules`/`IGNORED_DIRS` and any  symlink (to avoid following a symlink back out of the temp sandbox).",
+          "example": null
+        },
+        {
+          "name": "linkNodeModules",
+          "description": "Symlinks the real `node_modules` into the temp copy instead of reinstalling — reinstalling  would be both slow and out of scope for a verification step (see the class doc). Warns  rather than throwing if the symlink fails, since `verify()` should still attempt the run.",
+          "example": null
+        }
+      ]
+    },
+    {
+      "name": "SetupManager",
+      "description": "Utilities for bootstrapping a development environment from a\nremote repository. Covers OS detection, dependency checks, docker-compose\nintrospection, compose/buildx installation, Makefile generation, and\nmigration-strategy detection.",
+      "methods": [
+        {
+          "name": "detectPkgMgr",
+          "description": "Detects the system package manager including apk (Alpine Linux).\nChecks: apk → apt → brew → dnf on Unix; winget → choco → scoop on Windows.",
+          "example": "const mgr = await setup.detectPkgMgr();\nlogger.info(`Package manager: ${mgr}`);"
+        },
+        {
+          "name": "sysInstall",
+          "description": "Installs a system-level package using the detected package manager.",
+          "example": "await setup.sysInstall('apk', 'git');"
+        },
+        {
+          "name": "binExists",
+          "description": "Checks whether a binary is available on PATH.",
+          "example": "if (!await setup.binExists('docker')) fail('Docker is required.');"
+        },
+        {
+          "name": "findComposeFile",
+          "description": "Locates a docker-compose file in the given directory.\nChecks: docker-compose.yml, docker-compose.yaml,\n  docker-compose.override.yml, compose.yml, compose.yaml.",
+          "example": "const file = setup.findComposeFile('/path/to/repo');\nif (!file) logger.warn('No compose file found.');"
+        },
+        {
+          "name": "extractPorts",
+          "description": "Extracts unique host ports from a docker-compose file.\nHandles all four YAML port formats:\n  - \"HOST:CONTAINER\"  (quoted or unquoted)\n  - HOST:CONTAINER    (numeric pair)\n  - PORT              (single plain number)\n  - published: PORT   (long-form mapping)",
+          "example": "const ports = await setup.extractPorts('/repo/docker-compose.yml');\n// [3000, 5432, 8080]"
+        },
+        {
+          "name": "getAppService",
+          "description": "Detects the main application service in a docker-compose file.\nTries preferred names first (app, web, backend, api, server, worker),\nthen falls back to the first service defined.",
+          "example": "const svc = await setup.getAppService('/repo/docker-compose.yml');\n// 'api'"
+        },
+        {
+          "name": "getComposeCmd",
+          "description": "Resolves the available docker compose command.\nPrefers the compose plugin ('docker compose'), falls back to the\nstandalone binary ('docker-compose'), and installs it from GitHub\n(or pip as a last resort) if neither is found.",
+          "example": "const cmd = await setup.getComposeCmd();\nif (!cmd) fail('docker compose is required.');"
+        },
+        {
+          "name": "ensureBuildx",
+          "description": "Installs the docker buildx plugin if it is not already available.\nFetches the latest release URL dynamically from the GitHub API.",
+          "example": "await setup.ensureBuildx();"
+        },
+        {
+          "name": "generateMakefile",
+          "description": "Creates a Makefile with docker compose shortcuts in the repo\ndirectory. If a Makefile already exists, writes Makefile.dev instead.\nDoes nothing if the target file is already present.",
+          "example": "await setup.generateMakefile('/workspace/my-repo');"
+        }
+      ]
+    },
+    {
+      "name": "ShellManager",
+      "description": "Terminal command executor. Maintains the working directory (CWD) state to chain commands in specific folders.",
+      "methods": [
+        {
+          "name": "exec",
+          "description": "Executes a command in the system shell and returns the standard output.",
+          "example": "const version = await shell.exec('node -v');"
+        },
+        {
+          "name": "showLoader",
+          "description": "Displays a spinner loader in the terminal.",
+          "example": "shell.showLoader('Loading...');"
+        },
+        {
+          "name": "input",
+          "description": "Prompts the user for a value via CLI.",
+          "example": "const name = await shell.input(\"What's your name?\");"
+        },
+        {
+          "name": "cd",
+          "description": "Changes the internal working directory for subsequent commands executed by this instance.",
+          "example": "shell.cd('./backend');\nawait shell.exec('npm install'); // Runs inside /backend"
+        },
+        {
+          "name": "getCwd",
+          "description": "Returns the current working directory used by this instance.",
+          "example": "const dir = shell.getCwd();"
+        },
+        {
+          "name": "confirm",
+          "description": "Prompts the user with a yes/no question via CLI.",
+          "example": "const ok = await shell.confirm('Continue?', false);"
+        },
+        {
+          "name": "select",
+          "description": "Prompts the user to select one option from a list.",
+          "example": "const branch = await shell.select([{ name: 'main', value: 'main' }], 'Which branch?');"
+        },
+        {
+          "name": "checkbox",
+          "description": "Prompts the user to select multiple options from a list.",
+          "example": "const widgets = await shell.checkbox(choices, 'Which widgets to include?');"
+        }
+      ]
+    },
+    {
+      "name": "SQLManager",
+      "description": "SQL Server database connector.",
+      "methods": [
+        {
+          "name": "select",
+          "description": "Executes a SELECT command on SQL Server and returns the result as JSON.",
+          "example": "await dbManager.init();\nconst data = await dbManager.select('SELECT * FROM table');"
+        }
+      ]
+    },
+    {
+      "name": "SystemManager",
+      "description": "General OS maintenance and cleanup utilities.",
+      "methods": [
+        {
+          "name": "killPort",
+          "description": "Identifies which process is occupying a port and force-kills it.",
+          "example": "await sys.killPort(8080);"
+        },
+        {
+          "name": "nukeNodeModules",
+          "description": "Removes node_modules and package-lock.json from the current directory.\nUseful for fixing corrupted NPM installations.",
+          "example": "await sys.nukeNodeModules();"
+        }
+      ]
+    },
+    {
+      "name": "TokenManager",
+      "description": "Controls AI token consumption and limits. Estimates the token cost of a prompt\nbefore it is sent (to avoid oversized requests or runaway costs), records real usage once a\nrequest completes, and reports aggregated statistics. The estimate is a fast heuristic\n(~4 characters per token), not an exact vendor tokenizer, so it should be treated as an\nupper-bound guard rather than a billing-accurate figure.",
+      "methods": [
+        {
+          "name": "estimateTokens",
+          "description": "Estimates the number of tokens a piece of text will consume.",
+          "example": "const tokens = tokens_.estimateTokens(fileContent);"
+        },
+        {
+          "name": "contentToText",
+          "description": "Flattens an AIMessage's content — a plain string, or an AIContentBlock[] as\nused by the tool-use agent loop (text / tool_use / tool_result / image blocks) — into a\nsingle string for estimation purposes. Non-text blocks contribute an approximate stand-in\nlength (JSON-stringified input/content) rather than being ignored, so a message full of\nlarge tool_result blocks isn't silently under-counted.",
+          "example": "const text = tokens_.contentToText(message.content);"
+        },
+        {
+          "name": "estimateMessagesTokens",
+          "description": "Estimates the total token cost of a full list of prompt messages.",
+          "example": "const total = tokens_.estimateMessagesTokens(messages);"
+        },
+        {
+          "name": "assertWithinLimit",
+          "description": "Stops execution with an error if the estimated prompt size exceeds the given\nlimit (or the default of 100,000 tokens). Call this before sending a prompt to AIVendorManager.",
+          "example": "tokens_.assertWithinLimit(messages);\nconst result = await ai.complete(messages);"
+        },
+        {
+          "name": "recordUsage",
+          "description": "Appends a usage record for a completed AI request, for later reporting.",
+          "example": "const result = await ai.complete(messages);\ntokens_.recordUsage(result.vendor, result.model, result.promptTokens ?? 0, result.completionTokens ?? 0);"
+        },
+        {
+          "name": "getUsageStats",
+          "description": "Reads the recorded usage log and returns aggregated statistics, overall and\nbroken down by vendor/model.",
+          "example": "const stats = await tokens_.getUsageStats();\nlogger.info(`Total tokens used: ${stats.totalPromptTokens + stats.totalCompletionTokens}`);"
+        }
+      ]
+    },
+    {
+      "name": "WebManager",
+      "description": "Utilities for accessing APIs and the Internet.",
+      "methods": [
+        {
+          "name": "get",
+          "description": "Makes an HTTP GET request and returns the raw response data. Useful for REST APIs.",
+          "example": "const data = await web.get('https://api.example.com/items', { headers: { Authorization: 'Bearer token' } });"
+        },
+        {
+          "name": "getMetaTag",
+          "description": "Fetches a page and returns the content of a specific meta tag.",
+          "example": "const webname = await web.getMetaTag('https://client.example.com', 'webname');"
+        },
+        {
+          "name": "selectFromWeb",
+          "description": "Selects elements from a web page using a CSS selector.",
+          "example": "const titles = await web.selectFromWeb('https://example.com', ($) => $('h1'));"
+        }
+      ]
+    },
+    {
+      "name": "WorkspaceManager",
+      "description": "Manages local workspace directories: checks for existing repos,\ncreates branches and opens the project in VSCode.",
+      "methods": [
+        {
+          "name": "checkExisting",
+          "description": "Checks whether a workspace directory already exists.\nIf it does, asks the user if they want to replace it (deleting it first).\nReturns true if the caller should proceed with creating the workspace.",
+          "example": "const proceed = await workspace.checkExisting('/path/to/repo', 'integration');\nif (!proceed) return;"
+        },
+        {
+          "name": "tagWorkspace",
+          "description": "Tags a workspace by creating and checking out a new Git branch,\nand optionally opening it in VSCode.",
+          "example": "await workspace.tagWorkspace('/path/to/repo', 'PROJ-123', true);"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "ai-chat",
+      "description": "Opens a local chat + file browser UI backed by the configured AI vendor.\n\nUnlike the framework's built-in `chat` command, this one feeds the project's guidelines\n(AGENTS.md/CLAUDE.md, via AIContextManager.getContext()) into the system prompt and routes\nevery reply through AIVendorManager's priority ladder (see TaskPriority), so the model\nanswering in the browser is grounded on the same project context ai:code/ai:describe use.\n\nIt also maintains a \"context of interest\" (see ChatManager.addToContext/getContext), a set of\nfiles the conversation is grounded on and that the file browser highlights (📌). A file joins it\nthree ways: the user double-clicks it in the browser (handled entirely by ChatManager), this\ncommand deterministically detects a mention of it in the user's message text, or the model\nitself asks for it via the add_files_to_context tool when it decides it needs to see one. Every\nfile currently in context has its full content injected into the prompt on every turn, so once\nadded a file stays \"known\" for the rest of the conversation without being re-requested.\n\nThe model can also write to disk: it has a generate_or_modify_code tool that delegates to\nAIContextManager.runCodeAgent() (the exact same pipeline ai:code uses — Search/Replace patches,\nthe blind-overwrite guard, post-write validation AND now a sandboxed test/build check) so a\nrequest to create/modify/fix a file is actually carried out, not just described. Changed files\nare added to the context of interest automatically, and every diff produced is appended to the\nchat reply verbatim (never re-transcribed by the model) so the human always sees exactly what\nchanged.\n\nTwo more things carried over from ai:code/ai:describe: a read-only git_diff tool (status + diff\nof the working tree — never stages or commits, see AIContextManager.AGENT_TOOLS) the model can\ncall to see what's already changed before editing further, and MemoryManager — every closed\nchat session is compacted (deterministically, no extra AI call) into ~/.tyr/.tyr-mem/, and on\nevery turn the current message is checked against that project's past conversations; a relevant\nmatch (above a minimum keyword-overlap score) is spliced in as extra context, so this is never a\nblind dump of everything ever said.\n\nThe chat header also exposes an effort ceiling (see AIVendorManager.setPriorityCeiling): a\ndeveloper-controlled cap that neither a normal turn nor a self-heal escalation can ever exceed,\nso an expensive model tier never gets used for a task you didn't judge as needing it.\n\nThis command is intentionally thin on mechanics (attachments, history, the file browser, context\nstorage/highlighting, the priority-ceiling dropdown all live in ChatManager/AIVendorManager) but\nowns the AI-specific parts: mention detection, assembling the context-files/memory blocks, and\nthe small tool-use loop that lets the model pull in a file or write code on its own.",
+      "examples": [
+        "tyr ai:chat\n// Chats about the current directory",
+        "tyr ai:chat ./src\n// Chats about ./src (relative or absolute)",
+        "tyr ai:chat ./src --port 4000 --split 0.6 --priority alta-prioridad\n// Custom port, chat/file-browser split ratio, and routing priority"
+      ]
+    },
+    {
+      "name": "ai-code",
+      "description": "Asks the AI to write or modify code inside a project.\n\nPriority levels (see TaskPriority / AIVendorManager.resolvePriority): baja-prioridad,\nbaja-media-prioridad, media-prioridad (default), media-alta-prioridad, alta-prioridad,\nmuy-alta-prioridad.\n\nIf the working directory has no AGENTS.md, ai:describe is delegated to first (ai:code is not\nresponsible for generating that file itself).\n\nThis command is intentionally thin: it only resolves paths, ensures AGENTS.md exists, builds the\nseed prompt (project tree + task — AGENTS.md is added automatically by PromptTemplateManager),\nand hands everything else to AIContextManager.runCodeAgent(), which owns the tool-use\nexploration loop, the Search/Replace patch engine, the blind-overwrite guard, post-write\nvalidation, a sandboxed test/build check, and priority escalation on failure. See\nAIContextManager for that logic.\n\nAlso consults MemoryManager for past conversations relevant to this prompt (deterministic\nkeyword match, no extra AI call — nothing is injected unless it's actually likely to help), and\nrecords this run once it succeeds so future ai:code/ai:chat calls on the same project can find it.",
+      "examples": [
+        "tyr ai:code \"Add input validation to the signup form\"\n// Works on the current directory",
+        "tyr ai:code ./packages/api \"Fix the off-by-one error in the pagination helper\"\n// Works on ./packages/api (relative or absolute)",
+        "tyr ai:code \"Refactor the logger to support log levels\" --priority alta-prioridad\n// Overrides the routing priority"
+      ]
+    },
+    {
+      "name": "ai-describe",
+      "description": "Generates AI context documentation (AGENTS.md-style) from the project's code.\n\nThis command is intentionally thin: it only resolves the target, builds the seed prompt (project\ntree + README for a project, or the file's content for a single file), and hands everything else\nto AIContextManager.runDescribeAgent(), which owns the tool-use exploration loop (list_directory,\nread_file, read_manifest, etc. — see AIContextManager.AGENT_TOOLS). AIContextManager also decides\nthe default routing priority per case (baja-media-prioridad for a single file, per the routing\nmatrix in AIVendorManager) unless overridden with --priority.\n\nAlso consults MemoryManager for past conversations relevant to this target (deterministic\nkeyword match, no extra AI call) and records this run once it succeeds.",
+      "examples": [
+        "tyr ai:describe\n// Scans the project (cwd) and generates/overwrites AGENTS.md",
+        "tyr ai:describe ./packages/api\n// Same, but for ./packages/api (relative or absolute)",
+        "tyr ai:describe ./src/utils/formatDate.ts --priority baja-prioridad\n// Describes a single file → AGENTS_formatDate.md"
+      ]
+    },
+    {
+      "name": "ai-test",
+      "description": "Scaffolds a test template file next to a given source file — no AI call, purely deterministic.\n\nFor JS/TS sources (.js, .jsx, .ts, .tsx, .mjs, .cjs) it writes a `describe`/`it` skeleton with\nTODO placeholders and a list of suggested test cases inferred from the source content (async\nflows, error handling, classes, functions). For any other extension it writes a generic Markdown\ntesting guide with the same suggested-case heuristics. The output path mirrors the source file's\nname with `.test` inserted before its extension (or `.test.txt` if the source has none).",
+      "examples": [
+        "tyr ai:test src/utils/formatDate.ts\n// Writes src/utils/formatDate.test.ts with a Jest-style describe/it skeleton",
+        "tyr ai:test scripts/deploy.sh\n// Writes scripts/deploy.test.txt with a generic Markdown testing guide"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Docs — Tyr Framework</title>
+<meta name="description" content="Reference documentation for every Tyr Framework Manager and built-in command, generated from the framework's own source." />
+
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Tyr Framework — Docs" />
+<meta property="og:description" content="Reference documentation for every Tyr Framework Manager and built-in command." />
+<meta property="og:image" content="../assets/img/logo.png" />
+
+<link rel="icon" type="image/png" href="../assets/img/logo.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../assets/css/style.css" />
+<link rel="stylesheet" href="../assets/css/docs.css" />
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav__inner">
+    <a href="../index.html#top" class="nav__brand">
+      <img src="../assets/img/logo.png" alt="Tyr" />
+      Tyr
+    </a>
+    <div class="nav__links" id="navLinks">
+      <a href="../index.html#about">Overview</a>
+      <a href="../index.html#features">Features</a>
+      <a href="../index.html#quickstart">Quick Start</a>
+      <a href="../index.html#examples">Examples</a>
+      <a href="../index.html#modules">Modules</a>
+      <a href="./" class="is-current">Docs</a>
+    </div>
+    <div class="nav__cta">
+      <a class="btn btn--ghost btn--sm only-desktop" href="https://www.npmjs.com/package/@tyrframework/cli" target="_blank" rel="noopener"><span class="only-desktop">npm</span></a>
+      <a class="btn btn--primary btn--sm" href="https://github.com/TyrFramework/tyr" target="_blank" rel="noopener">GitHub</a>
+      <button class="nav__toggle" id="navToggle" aria-label="Open menu" aria-expanded="false">☰</button>
+    </div>
+  </div>
+</nav>
+
+<main id="top">
+  <div class="container docs-head">
+    <div class="eyebrow" style="justify-content:center;"><span class="rune">ᛏ</span> <span data-i18n="ui.eyebrow">Reference</span></div>
+    <h1 data-i18n="ui.title">Documentation</h1>
+    <p class="docs-head__sub" data-i18n="ui.subtitle">
+      Every Manager, framework helper, and built-in command, generated straight from the framework's
+      own JSDoc — the same source <code>tyr doc</code> reads locally, published here as a stable,
+      versioned reference.
+    </p>
+    <div class="docs-lang">
+      <label for="langSelect" data-i18n="ui.langLabel">Language</label>
+      <select id="langSelect">
+        <option value="en">English</option>
+        <option value="es">Español</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="container docs-layout">
+    <nav class="docs-nav" id="docsNav">
+      <p class="docs-loading" data-i18n="ui.loading">Loading documentation…</p>
+    </nav>
+    <div class="docs-main" id="docsMain"></div>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <div class="footer__top">
+      <div class="footer__brand">
+        <a href="../index.html#top" class="nav__brand"><img src="../assets/img/logo.png" alt="Tyr" />Tyr</a>
+        <p>A TypeScript-native CLI framework for building, running, and composing automation tools — with zero boilerplate.</p>
+      </div>
+      <div class="footer__cols">
+        <div class="footer__col">
+          <h4>Framework</h4>
+          <a href="../index.html#about">What is Tyr</a>
+          <a href="../index.html#features">Features</a>
+          <a href="../index.html#examples">Examples</a>
+          <a href="../index.html#modules">Modules</a>
+          <a href="./">Docs</a>
+        </div>
+        <div class="footer__col">
+          <h4>Resources</h4>
+          <a href="https://github.com/TyrFramework/tyr" target="_blank" rel="noopener">Repository</a>
+          <a href="https://www.npmjs.com/package/@tyrframework/cli" target="_blank" rel="noopener">npm package</a>
+          <a href="https://github.com/TyrFramework/tyr/blob/main/COMMUNITY.md" target="_blank" rel="noopener">Distributions</a>
+          <a href="https://github.com/TyrFramework/tyr/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer__bottom">
+      <span><span class="rune">ᛏ</span> Tyr Framework — <span id="year">2026</span></span>
+      <span>Built by <a href="https://github.com/orxataguy" target="_blank" rel="noopener" style="color:var(--gold);">Manel Andreu Pérez</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js"></script>
+<script src="../assets/js/docs.js"></script>
+</body>
+</html>

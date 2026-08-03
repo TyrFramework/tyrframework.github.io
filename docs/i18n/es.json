@@ -1,0 +1,16 @@
+{
+  "ui.eyebrow": "Referencia",
+  "ui.title": "Documentación",
+  "ui.subtitle": "Cada Manager, ayudante del framework y comando integrado, generado directamente desde el JSDoc del propio framework — la misma fuente que lee \"tyr doc\" en local, publicada aquí como referencia estable y versionada.",
+  "ui.langLabel": "Idioma",
+  "ui.loading": "Cargando documentación…",
+  "ui.navSystem": "Framework",
+  "ui.navModules": "Módulos TS",
+  "ui.navCommands": "Comandos de usuario",
+  "ui.noCommands": "Ninguno todavía",
+  "ui.commandsHeading": "Comandos de usuario",
+  "ui.commandsSub": "(~/.tyr/commands/)",
+  "ui.noCommandsBody": "No se encontraron comandos. Crea uno con tyr gen <nombre> \"<descripción>\".",
+  "ui.example": "Ejemplo",
+  "ui.loadError": "No se ha podido cargar la documentación (data/en.json)."
+}
