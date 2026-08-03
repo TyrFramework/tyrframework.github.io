@@ -32,7 +32,7 @@
       "methods": [
         {
           "name": "findContextFiles",
-          "description": "Busca los archivos de directrices conocidos (README.md, CLAUDE.md, AGENTS.md,\nCONTEXT.md, .cursorrules, copilot-instructions.md) no solo dentro de `dir`, sino tanto hacia\nfuera (directorios ancestros, hasta CONTEXT_SEARCH_UPWARD_LEVELS niveles — un AGENTS.md en la\nraíz de un monorepo sigue aplicando a un paquete dentro de él) como hacia dentro (subcarpetas,\nhasta CONTEXT_SEARCH_DOWNWARD_LEVELS niveles — un paquete anidado puede documentarse a sí\nmismo). La \"relevancia\" se determina de forma determinista, sin llamar a la IA (esto se\nejecuta antes de cada comando, así que tiene que ser barato):\n  - Hacia fuera: se detiene en cuanto se cruza la raíz del repo (una carpeta .git), además del\n    tope de niveles — más allá de eso nunca es relevante.\n  - Hacia dentro: NO se desciende más allá del primer directorio que tenga su propio\n    package.json/composer.json (un límite de paquete independiente) salvo para recoger el\n    archivo de contexto que esté justo en ese límite; lo que hay más adentro pertenece a ese\n    otro paquete, no a `dir`.\n  - Si aun así se encuentran más de MAX_CONTEXT_FILES candidatos, ganan los más cercanos a `dir`.",
+          "description": "Looks for known guideline files (README.md, CLAUDE.md, AGENTS.md, CONTEXT.md,\n.cursorrules, copilot-instructions.md) not just inside `dir`, but both outward (ancestor\ndirectories, up to CONTEXT_SEARCH_UPWARD_LEVELS levels — an AGENTS.md at a monorepo's root\nstill applies to a package inside it) and inward (subfolders, up to\nCONTEXT_SEARCH_DOWNWARD_LEVELS levels — a nested package can document itself). \"Relevance\" is\ndetermined deterministically, with no AI call (this runs before every command, so it has to\nbe cheap):\n  - Outward: stops as soon as the repo root is crossed (a `.git` folder), in addition to the\n    level cap — beyond that it's never relevant.\n  - Inward: does NOT descend past the first directory that has its own\n    package.json/composer.json (an independent package boundary), except to pick up the\n    context file sitting right at that boundary; anything further in belongs to that other\n    package, not to `dir`.\n  - If more than MAX_CONTEXT_FILES candidates are still found, the ones closest to `dir` win.",
           "example": null
         },
         {
@@ -42,37 +42,37 @@
         },
         {
           "name": "buildPackageJsonSummary",
-          "description": "Parsea package.json de forma segura (try/catch) y vuelve a serializar\núnicamente los campos relevantes para el contexto arquitectónico. A diferencia de un\n`.slice()` a ciegas, nunca entrega al vendor de IA un JSON truncado y sintácticamente roto.",
+          "description": "Safely parses package.json (try/catch) and re-serializes only the fields\nrelevant to architectural context. Unlike a blind `.slice()`, it never hands the AI vendor a\ntruncated, syntactically broken JSON.",
           "example": null
         },
         {
           "name": "scanDirectoryTree",
-          "description": "Escaneo recursivo de directorios agnóstico al SO usando la API nativa de\nNode.js (sin subprocesos de shell), acotado en profundidad — pensado para el snapshot que\nalimenta la generación de directrices. Para el árbol usado como semilla del agente (sin tope\nde profundidad), ver buildExplorationTree().",
+          "description": "OS-agnostic recursive directory scan using Node's native API (no shell\nsubprocesses), depth-capped — meant for the snapshot that feeds guideline generation. For the\ntree used to seed the agent (no depth cap), see buildExplorationTree().",
           "example": null
         },
         {
           "name": "buildProjectSnapshot",
-          "description": "Ensambla el material que necesita el vendor de IA para escribir directrices:\nun resumen seguro de package.json, el README y un árbol de directorios nativo. Sin\nsubprocesos de shell.",
+          "description": "Assembles the material the AI vendor needs to write guidelines: a safe\npackage.json summary, the README, and a native directory tree. No shell subprocesses.",
           "example": null
         },
         {
           "name": "generateContextFile",
-          "description": "Escanea el proyecto y le pide al vendor de IA configurado que sintetice un\narchivo de directrices, luego lo escribe como CLAUDE.md en la raíz del proyecto.",
+          "description": "Scans the project and asks the configured AI vendor to synthesize a guideline\nfile, then writes it as CLAUDE.md at the project root.",
           "example": null
         },
         {
           "name": "readGuidelines",
-          "description": "Encuentra los archivos de directrices existentes (generando uno vía IA si no\nhay ninguno), los lee y valida, y los devuelve como bloques discretos etiquetados.",
+          "description": "Finds the existing guideline files (generating one via AI if there are none),\nreads and validates them, and returns them as discrete, labeled blocks.",
           "example": null
         },
         {
           "name": "getGuidelinesText",
-          "description": "Envoltorio de conveniencia sobre readGuidelines() que devuelve el texto plano\ncombinado de las directrices, sin envolver en roles/mensajes.",
+          "description": "Convenience wrapper over readGuidelines() that returns the combined plain text\nof the guidelines, without wrapping it in roles/messages.",
           "example": null
         },
         {
           "name": "getContext",
-          "description": "Punto de entrada para uso puntual: encuentra/genera archivos de directrices y\nlos empaqueta como un único mensaje 'system' listo para prepender a un prompt. Es también la\npieza clave de la guía de exploración dinámica del agente: junto con buildExplorationTree(),\nes lo ÚNICO con lo que se siembra el contexto inicial de runCodeAgent()/runDescribeAgent() —\nel resto lo pide el propio modelo con AGENT_TOOLS.",
+          "description": "One-shot entry point: finds/generates guideline files and packages them as a\nsingle 'system' message ready to prepend to a prompt. It's also the key piece of the agent's\ndynamic exploration guidance: together with buildExplorationTree(), it's the ONLY thing\nrunCodeAgent()/runDescribeAgent()'s initial context is seeded with — the model requests\neverything else itself via AGENT_TOOLS.",
           "example": "const contextMessages = await context.getContext(process.cwd());\nconst result = await ai.complete([...contextMessages, { role: 'user', content: 'Fix this bug...' }]);"
         },
         {
@@ -168,17 +168,17 @@
         },
         {
           "name": "buildOpenAIMessages",
-          "description": "OpenAI no tiene un bloque \"tool_result\" dentro de un mensaje de usuario: cada resultado de herramienta tiene que ir en su propio mensaje con role: 'tool'. Por eso, a diferencia de Anthropic, un único AIMessage de entrada puede expandirse a varios mensajes de salida.",
+          "description": "OpenAI has no \"tool_result\" block inside a user message: each tool result has to go in its own message with role: 'tool'. That's why, unlike Anthropic, a single input AIMessage can expand into several output messages.",
           "example": null
         },
         {
           "name": "findToolUseName",
-          "description": "Busca hacia atrás en TODO el historial (no solo en el turno actual) el nombre de la  función asociada a un tool_use_id, porque Gemini necesita el `name` en el functionResponse  y nosotros solo tenemos el id opaco que generamos al parsear la respuesta anterior.",
+          "description": "Searches backward through the ENTIRE history (not just the current turn) for the function  name associated with a tool_use_id, because Gemini needs the `name` in the functionResponse  and we only have the opaque id we generated while parsing the previous response.",
           "example": null
         },
         {
           "name": "buildGeminiContents",
-          "description": "NOTA: la API pública de Gemini espera los resultados de función en un content con role: 'function' (parts: [{ functionResponse: { name, response } }]). Esto puede variar entre versiones de la API — si Google cambia el contrato, este es el único sitio a tocar.",
+          "description": "NOTE: Gemini's public API expects function results in a content with role: 'function' (parts: [{ functionResponse: { name, response } }]). This may vary between API versions — if Google changes the contract, this is the only place to touch.",
           "example": null
         },
         {
@@ -748,43 +748,6 @@
           "description": "Tags a workspace by creating and checking out a new Git branch,\nand optionally opening it in VSCode.",
           "example": "await workspace.tagWorkspace('/path/to/repo', 'PROJ-123', true);"
         }
-      ]
-    }
-  ],
-  "commands": [
-    {
-      "name": "ai-chat",
-      "description": "Opens a local chat + file browser UI backed by the configured AI vendor.\n\nUnlike the framework's built-in `chat` command, this one feeds the project's guidelines\n(AGENTS.md/CLAUDE.md, via AIContextManager.getContext()) into the system prompt and routes\nevery reply through AIVendorManager's priority ladder (see TaskPriority), so the model\nanswering in the browser is grounded on the same project context ai:code/ai:describe use.\n\nIt also maintains a \"context of interest\" (see ChatManager.addToContext/getContext), a set of\nfiles the conversation is grounded on and that the file browser highlights (📌). A file joins it\nthree ways: the user double-clicks it in the browser (handled entirely by ChatManager), this\ncommand deterministically detects a mention of it in the user's message text, or the model\nitself asks for it via the add_files_to_context tool when it decides it needs to see one. Every\nfile currently in context has its full content injected into the prompt on every turn, so once\nadded a file stays \"known\" for the rest of the conversation without being re-requested.\n\nThe model can also write to disk: it has a generate_or_modify_code tool that delegates to\nAIContextManager.runCodeAgent() (the exact same pipeline ai:code uses — Search/Replace patches,\nthe blind-overwrite guard, post-write validation AND now a sandboxed test/build check) so a\nrequest to create/modify/fix a file is actually carried out, not just described. Changed files\nare added to the context of interest automatically, and every diff produced is appended to the\nchat reply verbatim (never re-transcribed by the model) so the human always sees exactly what\nchanged.\n\nTwo more things carried over from ai:code/ai:describe: a read-only git_diff tool (status + diff\nof the working tree — never stages or commits, see AIContextManager.AGENT_TOOLS) the model can\ncall to see what's already changed before editing further, and MemoryManager — every closed\nchat session is compacted (deterministically, no extra AI call) into ~/.tyr/.tyr-mem/, and on\nevery turn the current message is checked against that project's past conversations; a relevant\nmatch (above a minimum keyword-overlap score) is spliced in as extra context, so this is never a\nblind dump of everything ever said.\n\nThe chat header also exposes an effort ceiling (see AIVendorManager.setPriorityCeiling): a\ndeveloper-controlled cap that neither a normal turn nor a self-heal escalation can ever exceed,\nso an expensive model tier never gets used for a task you didn't judge as needing it.\n\nThis command is intentionally thin on mechanics (attachments, history, the file browser, context\nstorage/highlighting, the priority-ceiling dropdown all live in ChatManager/AIVendorManager) but\nowns the AI-specific parts: mention detection, assembling the context-files/memory blocks, and\nthe small tool-use loop that lets the model pull in a file or write code on its own.",
-      "examples": [
-        "tyr ai:chat\n// Chats about the current directory",
-        "tyr ai:chat ./src\n// Chats about ./src (relative or absolute)",
-        "tyr ai:chat ./src --port 4000 --split 0.6 --priority alta-prioridad\n// Custom port, chat/file-browser split ratio, and routing priority"
-      ]
-    },
-    {
-      "name": "ai-code",
-      "description": "Asks the AI to write or modify code inside a project.\n\nPriority levels (see TaskPriority / AIVendorManager.resolvePriority): baja-prioridad,\nbaja-media-prioridad, media-prioridad (default), media-alta-prioridad, alta-prioridad,\nmuy-alta-prioridad.\n\nIf the working directory has no AGENTS.md, ai:describe is delegated to first (ai:code is not\nresponsible for generating that file itself).\n\nThis command is intentionally thin: it only resolves paths, ensures AGENTS.md exists, builds the\nseed prompt (project tree + task — AGENTS.md is added automatically by PromptTemplateManager),\nand hands everything else to AIContextManager.runCodeAgent(), which owns the tool-use\nexploration loop, the Search/Replace patch engine, the blind-overwrite guard, post-write\nvalidation, a sandboxed test/build check, and priority escalation on failure. See\nAIContextManager for that logic.\n\nAlso consults MemoryManager for past conversations relevant to this prompt (deterministic\nkeyword match, no extra AI call — nothing is injected unless it's actually likely to help), and\nrecords this run once it succeeds so future ai:code/ai:chat calls on the same project can find it.",
-      "examples": [
-        "tyr ai:code \"Add input validation to the signup form\"\n// Works on the current directory",
-        "tyr ai:code ./packages/api \"Fix the off-by-one error in the pagination helper\"\n// Works on ./packages/api (relative or absolute)",
-        "tyr ai:code \"Refactor the logger to support log levels\" --priority alta-prioridad\n// Overrides the routing priority"
-      ]
-    },
-    {
-      "name": "ai-describe",
-      "description": "Generates AI context documentation (AGENTS.md-style) from the project's code.\n\nThis command is intentionally thin: it only resolves the target, builds the seed prompt (project\ntree + README for a project, or the file's content for a single file), and hands everything else\nto AIContextManager.runDescribeAgent(), which owns the tool-use exploration loop (list_directory,\nread_file, read_manifest, etc. — see AIContextManager.AGENT_TOOLS). AIContextManager also decides\nthe default routing priority per case (baja-media-prioridad for a single file, per the routing\nmatrix in AIVendorManager) unless overridden with --priority.\n\nAlso consults MemoryManager for past conversations relevant to this target (deterministic\nkeyword match, no extra AI call) and records this run once it succeeds.",
-      "examples": [
-        "tyr ai:describe\n// Scans the project (cwd) and generates/overwrites AGENTS.md",
-        "tyr ai:describe ./packages/api\n// Same, but for ./packages/api (relative or absolute)",
-        "tyr ai:describe ./src/utils/formatDate.ts --priority baja-prioridad\n// Describes a single file → AGENTS_formatDate.md"
-      ]
-    },
-    {
-      "name": "ai-test",
-      "description": "Scaffolds a test template file next to a given source file — no AI call, purely deterministic.\n\nFor JS/TS sources (.js, .jsx, .ts, .tsx, .mjs, .cjs) it writes a `describe`/`it` skeleton with\nTODO placeholders and a list of suggested test cases inferred from the source content (async\nflows, error handling, classes, functions). For any other extension it writes a generic Markdown\ntesting guide with the same suggested-case heuristics. The output path mirrors the source file's\nname with `.test` inserted before its extension (or `.test.txt` if the source has none).",
-      "examples": [
-        "tyr ai:test src/utils/formatDate.ts\n// Writes src/utils/formatDate.test.ts with a Jest-style describe/it skeleton",
-        "tyr ai:test scripts/deploy.sh\n// Writes scripts/deploy.test.txt with a generic Markdown testing guide"
       ]
     }
   ]
