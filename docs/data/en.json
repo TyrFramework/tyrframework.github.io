@@ -297,7 +297,7 @@
         {
           "name": "expandPath",
           "description": "Expands `~` and `$HOME` in a path string to the actual home directory.\nUseful for reading paths from environment variables (dotenv does not expand shell variables).",
-          "example": "const dir = fs.expandPath(getEnvString('INTEGRATIONS_DIR'));\n// \"~/dev/datosBroker\" → \"/Users/mandreu/dev/datosBroker\""
+          "example": "const dir = fs.expandPath(getEnvString('INTEGRATIONS_DIR'));\n// \"~/dev/projects\" → \"/Users/user/dev/projects\""
         },
         {
           "name": "exists",
