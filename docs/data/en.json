@@ -16,7 +16,7 @@
       {
         "name": "fail",
         "description": "Stops command execution immediately by throwing a controlled error. Allows adding a \"suggestion\" to help the user resolve the issue.",
-        "example": "// Use it for logic validations\nif (!fs.existsSync('./package.json')) {\n    fail(\n        'npm package file not found',\n        'Run \"npm init -y\" to generate one.'\n    );\n}"
+        "example": "// Use it for logic validations\nif (!fs.exists('./package.json')) {\n    fail(\n        'npm package file not found',\n        'Run \"npm init -y\" to generate one.'\n    );\n}"
       },
       {
         "name": "logger",
@@ -220,7 +220,7 @@
         {
           "name": "onMessage",
           "description": "Registers the function responsible for producing the assistant's reply to a\nuser message. There is a single active handler per manager instance — call again to\nreplace it. If no handler is registered, incoming messages fail with a TyrError.",
-          "example": "chat.onMessage(async ({ message, history, dir }) => {\n  const result = await aiVendor.complete([\n    { role: 'system', content: `You are assisting inside ${dir}.` },\n    ...history.map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text })),\n  ]);\n  return result.content;\n});"
+          "example": "chat.onMessage(async ({ message, history, dir }) => {\n  const result = await aiVendor.complete([\n    { role: 'system', content: `You are assisting inside ${dir}.` },\n    ...history.map(m => ({ role: m.role === 'user' ? 'user' as const : 'assistant' as const, content: m.text })),\n  ]);\n  return result.content;\n});"
         },
         {
           "name": "on",
@@ -297,7 +297,7 @@
         {
           "name": "expandPath",
           "description": "Expands `~` and `$HOME` in a path string to the actual home directory.\nUseful for reading paths from environment variables (dotenv does not expand shell variables).",
-          "example": "const dir = fs.expandPath(getEnvString('INTEGRATIONS_DIR'));\n// \"~/dev/projects\" → \"/Users/user/dev/projects\""
+          "example": "const dir = fs.expandPath(getEnvString('INTEGRATIONS_DIR'));\n// \"~/dev/projects\" → \"/Users/mandreu/dev/projects\""
         },
         {
           "name": "exists",
@@ -368,17 +368,17 @@
         {
           "name": "cloneTo",
           "description": "Clones a remote repository into a specific target directory.",
-          "example": "await git.cloneTo('git"
+          "example": "await git.cloneTo('https://github.com/org/repo.git', '/path/to/dest');"
         },
         {
           "name": "checkRepoExists",
           "description": "Checks if a remote Git repository is accessible via ls-remote.",
-          "example": "const exists = await git.checkRepoExists('git"
+          "example": "const exists = await git.checkRepoExists('https://github.com/org/repo.git');"
         },
         {
           "name": "initWithRemote",
           "description": "Removes an existing .git folder if present, then initialises a new Git repository\nin the given directory and configures a remote origin.",
-          "example": "await git.initWithRemote('/path/to/dir', 'git"
+          "example": "await git.initWithRemote('/path/to/dir', 'https://github.com/org/repo.git');"
         },
         {
           "name": "status",
@@ -657,7 +657,7 @@
         {
           "name": "select",
           "description": "Executes a SELECT command on SQL Server and returns the result as JSON.",
-          "example": "await dbManager.init();\nconst data = await dbManager.select('SELECT * FROM table');"
+          "example": "const rows = await db.select('SELECT * FROM users');"
         }
       ]
     },
@@ -684,32 +684,32 @@
         {
           "name": "estimateTokens",
           "description": "Estimates the number of tokens a piece of text will consume.",
-          "example": "const tokens = tokens_.estimateTokens(fileContent);"
+          "example": "const count = tokens.estimateTokens(fileContent);"
         },
         {
           "name": "contentToText",
           "description": "Flattens an AIMessage's content — a plain string, or an AIContentBlock[] as\nused by the tool-use agent loop (text / tool_use / tool_result / image blocks) — into a\nsingle string for estimation purposes. Non-text blocks contribute an approximate stand-in\nlength (JSON-stringified input/content) rather than being ignored, so a message full of\nlarge tool_result blocks isn't silently under-counted.",
-          "example": "const text = tokens_.contentToText(message.content);"
+          "example": "const text = tokens.contentToText(message.content);"
         },
         {
           "name": "estimateMessagesTokens",
           "description": "Estimates the total token cost of a full list of prompt messages.",
-          "example": "const total = tokens_.estimateMessagesTokens(messages);"
+          "example": "const total = tokens.estimateMessagesTokens(messages);"
         },
         {
           "name": "assertWithinLimit",
           "description": "Stops execution with an error if the estimated prompt size exceeds the given\nlimit (or the default of 100,000 tokens). Call this before sending a prompt to AIVendorManager.",
-          "example": "tokens_.assertWithinLimit(messages);\nconst result = await ai.complete(messages);"
+          "example": "tokens.assertWithinLimit(messages);\nconst result = await ai.complete(messages);"
         },
         {
           "name": "recordUsage",
           "description": "Appends a usage record for a completed AI request, for later reporting.",
-          "example": "const result = await ai.complete(messages);\ntokens_.recordUsage(result.vendor, result.model, result.promptTokens ?? 0, result.completionTokens ?? 0);"
+          "example": "const result = await ai.complete(messages);\ntokens.recordUsage(result.vendor, result.model, result.promptTokens ?? 0, result.completionTokens ?? 0);"
         },
         {
           "name": "getUsageStats",
           "description": "Reads the recorded usage log and returns aggregated statistics, overall and\nbroken down by vendor/model.",
-          "example": "const stats = await tokens_.getUsageStats();\nlogger.info(`Total tokens used: ${stats.totalPromptTokens + stats.totalCompletionTokens}`);"
+          "example": "const stats = await tokens.getUsageStats();\nlogger.info(`Total tokens used: ${stats.totalPromptTokens + stats.totalCompletionTokens}`);"
         }
       ]
     },
