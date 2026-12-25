@@ -62,7 +62,7 @@
       <div class="hero__badges">
         <img src="https://img.shields.io/npm/v/@tyrframework/cli.svg" alt="npm version" />
         <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" />
-        <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen" alt="Node 18+" />
+        <img src="https://img.shields.io/badge/node-20.19%2B%20%7C%2022.13%2B%20%7C%2023.5%2B-brightgreen" alt="Node 20.19+, 22.13+ or 23.5+" />
         <img src="https://img.shields.io/badge/TypeScript-5.x-blue" alt="TypeScript" />
       </div>
       <div class="hero__install">
@@ -75,7 +75,7 @@
           <pre><code><span class="tok-com"># install Tyr globally</span>
 npm i -g @tyrframework/cli
 
-<span class="tok-com"># initialize it in your project</span>
+<span class="tok-com"># create ~/.tyr, the folder for your commands</span>
 tyr --config</code></pre>
         </div>
       </div>
@@ -138,12 +138,12 @@ tyr --config</code></pre>
         <div class="card reveal">
           <div class="card__icon">🧩</div>
           <h3>Real dependency injection</h3>
-          <p>A container wires every dependency once and injects it into each command through <code>TyrContext</code>. You never import anything by hand.</p>
+          <p>A container wires every dependency once and injects it into each command through <code>TyrContext</code>. A command names what it needs and receives it ready to use.</p>
         </div>
         <div class="card reveal">
           <div class="card__icon">⚡</div>
           <h3>Zero boilerplate</h3>
-          <p><code>tyr gen &lt;name&gt;</code> scaffolds the command file and registers it in <code>map.yml</code> automatically.</p>
+          <p><code>tyr gen &lt;name&gt; &lt;file&gt;</code> scaffolds the command file and registers it in <code>map.yml</code> automatically.</p>
         </div>
         <div class="card reveal">
           <div class="card__icon">📖</div>
@@ -178,7 +178,7 @@ tyr --config</code></pre>
         <div class="card reveal">
           <div class="card__icon">🖥</div>
           <h3>Cross-platform</h3>
-          <p>CI verified on Ubuntu, Windows, and macOS. The same command behaves the same way everywhere.</p>
+          <p>The test suite runs on Ubuntu, Windows, and macOS. A few helpers still need Unix tools; the README lists them.</p>
         </div>
       </div>
     </div>
@@ -190,7 +190,7 @@ tyr --config</code></pre>
       <div class="section-head reveal">
         <div class="eyebrow" style="justify-content:center;"><span class="rune">ᛏ</span> Quick Start</div>
         <h2>From zero to command in three steps</h2>
-        <p>No prior setup. No ceremony. Just write the logic.</p>
+        <p>Run <code>tyr --config</code> once. After that, just write the logic.</p>
       </div>
 
       <div class="grid grid--3 reveal">
@@ -204,7 +204,7 @@ tyr --config</code></pre>
             </div>
             <pre><code>tyr gen greet greet</code></pre>
           </div>
-          <p class="example-desc">Generates <code>~/.tyr/commands/greet.tyr.ts</code> and registers it in <code>~/.tyr/map.yml</code> (run <code>tyr --config</code> once first to set up <code>~/.tyr</code>).</p>
+          <p class="example-desc">Generates <code>~/.tyr/commands/greet.tyr.ts</code> and registers it in <code>~/.tyr/map.yml</code>.</p>
         </div>
 
         <div>
@@ -290,9 +290,11 @@ tyr --config</code></pre>
 };
 
 <span class="tok-com">// $ tyr up</span>
-<span class="tok-com">// → ✔ Starting stack</span>
-<span class="tok-com">// → ✔ Starting cache</span>
-<span class="tok-com">// → Stack is up 🐳</span></code></pre>
+<span class="tok-com">// → ℹ Starting stack from infrastructure/docker-compose.yml...</span>
+<span class="tok-com">// → ✔ Stack deployed successfully.</span>
+<span class="tok-com">// → ℹ Starting container: redis-cache (redis:7-alpine)...</span>
+<span class="tok-com">// → ✔ Container active. ID: &lt;container id&gt;</span>
+<span class="tok-com">// → ✔ Stack is up 🐳</span></code></pre>
         </div>
 
         <div class="example-panel" id="ex-ai-agent">
@@ -333,8 +335,8 @@ tyr --config</code></pre>
     };
 };
 
-<span class="tok-com">// $ tyr chat ./my-project --split 0.35</span>
-<span class="tok-com">// → Chat ready at: http://localhost:4646</span></code></pre>
+<span class="tok-com">// $ tyr ask ./my-project</span>
+<span class="tok-com">// → ✔ Chat ready at: http://localhost:4646</span></code></pre>
         </div>
       </div>
     </div>
@@ -443,7 +445,7 @@ tyr --manifest              <span class="tok-com"># generates ~/.tyr/manifest.js
         <h2>Publish your own distribution</h2>
         <p>
           The main repository is open — anyone can fork it and publish their own version under their
-          own npm scope, no permission required. Five steps and your team has a private <code>npm install</code>.
+          own npm scope, no permission required. Five steps and your team can install it from npm.
         </p>
       </div>
 
